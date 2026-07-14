@@ -25,10 +25,14 @@
     ...rest
   }: Props = $props()
 
-  let containerEl = $state<HTMLElement | null>(null)
   let containerDims = $state({ width: 0, height: 0 })
   let itemDims = $state({ width: 0, height: 0 })
-  let reps = $state(1)
+
+  let reps = $derived.by(() => {
+    const cSize = isVertical ? containerDims.height : containerDims.width
+    const iSize = isVertical ? itemDims.height : itemDims.width
+    return calcReps(cSize, iSize)
+  })
 
   const isVertical = $derived(direction === 'up' || direction === 'down')
 
@@ -39,31 +43,14 @@
       speed
     )
   )
-
-  $effect(() => {
-    if (!containerEl) return
-    return createResizeObserver(containerEl, (d) => {
-      containerDims = d
-    })
-  })
-
-  $effect(() => {
-    const cSize = isVertical ? containerDims.height : containerDims.width
-    const iSize = isVertical ? itemDims.height : itemDims.width
-    reps = calcReps(cSize, iSize)
-  })
-
-  function observeFirstItem(node: HTMLElement, isFirst: boolean) {
-    if (!isFirst) return {}
-    const cleanup = createResizeObserver(node, (d) => {
-      itemDims = d
-    })
-    return { destroy: cleanup }
-  }
 </script>
 
 <div
-  bind:this={containerEl}
+  {@attach (containerEl) => {
+    return createResizeObserver(containerEl, (d) => {
+      containerDims = d
+    })
+  }}
   data-marqy=""
   data-direction={direction}
   data-pause-on-hover={pauseOnHover ? '' : undefined}
@@ -79,7 +66,13 @@
       >
         {#each Array.from({ length: reps }, (_, i) => i) as rep}
           <div
-            use:observeFirstItem={clone === 0 && rep === 0}
+            {@attach clone === 0 && rep === 0
+              ? undefined
+              : (node) => {
+                  return createResizeObserver(node, (d) => {
+                    itemDims = d
+                  })
+                }}
             aria-hidden={!(clone === 0 && rep === 0) || undefined}
             data-marqy-item=""
           >
